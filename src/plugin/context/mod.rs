@@ -70,7 +70,40 @@ pub struct RapierContextEntityLink(#[entities] pub Entity);
 pub struct RapierContextColliders {
     /// The set of colliders part of the simulation.
     pub colliders: ColliderSet,
+    #[cfg_attr(
+        feature = "serde-serialize",
+        serde(serialize_with = "serialize_by_entity")
+    )]
     pub(crate) entity2collider: HashMap<Entity, ColliderHandle>,
+}
+
+/// Serializes a map in its keys' order. A `HashMap`'s own order is random per map, so the same
+/// physics world would be written as different bytes each time.
+#[cfg(feature = "serde-serialize")]
+fn serialize_sorted<K: serde::Serialize, V: serde::Serialize, O: Ord, S: serde::Serializer>(
+    map: &HashMap<K, V>,
+    order: impl Fn(&K) -> O,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let mut entries: Vec<_> = map.iter().collect();
+    entries.sort_unstable_by_key(|(key, _)| order(key));
+    serializer.collect_map(entries)
+}
+
+#[cfg(feature = "serde-serialize")]
+fn serialize_by_entity<V: serde::Serialize, S: serde::Serializer>(
+    map: &HashMap<Entity, V>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serialize_sorted(map, |&entity| entity, serializer)
+}
+
+#[cfg(feature = "serde-serialize")]
+fn serialize_by_body<V: serde::Serialize, S: serde::Serializer>(
+    map: &HashMap<RigidBodyHandle, V>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serialize_sorted(map, |handle| handle.into_raw_parts(), serializer)
 }
 
 /// Points everything at the mapped entities: the entity map, and the entity each collider
@@ -172,7 +205,15 @@ pub struct RapierContextJoints {
     /// The set of multibody joints part of the simulation.
     pub multibody_joints: MultibodyJointSet,
 
+    #[cfg_attr(
+        feature = "serde-serialize",
+        serde(serialize_with = "serialize_by_entity")
+    )]
     pub(crate) entity2impulse_joint: HashMap<Entity, ImpulseJointHandle>,
+    #[cfg_attr(
+        feature = "serde-serialize",
+        serde(serialize_with = "serialize_by_entity")
+    )]
     pub(crate) entity2multibody_joint: HashMap<Entity, MultibodyJointHandle>,
 }
 
@@ -620,10 +661,18 @@ pub struct RapierRigidBodySet {
     /// The set of rigid-bodies part of the simulation.
     pub bodies: RigidBodySet,
     /// NOTE: this map is needed to handle despawning.
+    #[cfg_attr(
+        feature = "serde-serialize",
+        serde(serialize_with = "serialize_by_entity")
+    )]
     pub(crate) entity2body: HashMap<Entity, RigidBodyHandle>,
 
     /// For transform change detection. Serialized with the rest: a world loaded without it would
     /// take every body's transform for a user change and set it again.
+    #[cfg_attr(
+        feature = "serde-serialize",
+        serde(serialize_with = "serialize_by_body")
+    )]
     pub(crate) last_body_transform_set: HashMap<RigidBodyHandle, GlobalTransform>,
 }
 
