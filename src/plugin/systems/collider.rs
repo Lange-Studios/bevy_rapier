@@ -204,25 +204,29 @@ pub fn apply_collider_user_changes(
             }
         }
 
-        let Some(co) = context_colliders.colliders.get_mut(handle.0) else {
-            continue;
+        let new_pos = match body {
+            Some(_) => utils::transform_to_iso(&collider_position),
+            None => utils::transform_to_iso(&transform.compute_transform()),
         };
 
-        if body.is_some() {
-            let new_pos = utils::transform_to_iso(&collider_position);
+        // `get_mut` alone puts the collider in Rapier's modified set, and the change flags the
+        // last step left on it would then wake its body up and restart its sleep timer.
+        let unchanged = context_colliders.colliders.get(handle.0).is_some_and(|co| {
+            let old_pos = match body {
+                Some(_) => co.position_wrt_parent(),
+                None => Some(co.position()),
+            };
+            old_pos == Some(&new_pos)
+        });
 
-            if co
-                .position_wrt_parent()
-                .map(|pos| *pos != new_pos)
-                .unwrap_or(true)
-            {
-                co.set_position_wrt_parent(new_pos);
-            }
-        } else {
-            let new_pos = utils::transform_to_iso(&transform.compute_transform());
+        if unchanged {
+            continue;
+        }
 
-            if *co.position() != new_pos {
-                co.set_position(new_pos);
+        if let Some(co) = context_colliders.colliders.get_mut(handle.0) {
+            match body {
+                Some(_) => co.set_position_wrt_parent(new_pos),
+                None => co.set_position(new_pos),
             }
         }
     }
