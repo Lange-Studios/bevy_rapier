@@ -147,33 +147,41 @@ pub fn apply_collider_user_changes(
         let (rigidbody_set, mut context_colliders) = context
             .get_mut(rapier_entity.rapier_context_link.0)
             .expect(RAPIER_CONTEXT_EXPECT_ERROR);
-        if context_colliders
+        let has_parent = context_colliders
             .collider_parent(rigidbody_set, rapier_entity.entity)
-            .is_some()
-        {
+            .is_some();
+        let new_pos = if has_parent {
             let (_, collider_position) = collider_offset(
                 rapier_entity.entity,
                 rigidbody_set,
                 &child_of_query,
                 &transform_query,
             );
+            utils::transform_to_iso(&collider_position)
+        } else {
+            utils::transform_to_iso(&transform.compute_transform())
+        };
 
-            if let Some(co) = context_colliders.colliders.get_mut(handle.0) {
-                let new_pos = utils::transform_to_iso(&collider_position);
+        // `get_mut` alone puts the collider in Rapier's modified set, and the change flags the
+        // last step left on it would then wake its body up and restart its sleep timer.
+        let unchanged = context_colliders.colliders.get(handle.0).is_some_and(|co| {
+            let old_pos = if has_parent {
+                co.position_wrt_parent()
+            } else {
+                Some(co.position())
+            };
+            old_pos == Some(&new_pos)
+        });
 
-                if co
-                    .position_wrt_parent()
-                    .map(|pos| *pos != new_pos)
-                    .unwrap_or(true)
-                {
-                    co.set_position_wrt_parent(new_pos);
-                }
-            }
-        } else if let Some(co) = context_colliders.colliders.get_mut(handle.0) {
-            let new_pos = utils::transform_to_iso(&transform.compute_transform());
+        if unchanged {
+            continue;
+        }
 
-            if *co.position() != new_pos {
-                co.set_position(utils::transform_to_iso(&transform.compute_transform()));
+        if let Some(co) = context_colliders.colliders.get_mut(handle.0) {
+            if has_parent {
+                co.set_position_wrt_parent(new_pos);
+            } else {
+                co.set_position(new_pos);
             }
         }
     }

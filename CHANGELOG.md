@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A collider whose `GlobalTransform` is marked changed without moving no longer wakes up its rigid-body.
+
 ## v0.35.0 (12 July 2026)
 
 ### Modified
