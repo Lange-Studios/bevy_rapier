@@ -293,8 +293,16 @@ pub fn sync_removals(
                 res.3.entity2body.get(&entity).copied()
             })
         {
-            if let Some(rb) = rigidbody_set.bodies.get_mut(handle) {
-                rb.set_enabled(true);
+            // `get_mut` alone puts the body in Rapier's modified set, so leave an enabled one be.
+            let disabled = rigidbody_set
+                .bodies
+                .get(handle)
+                .is_some_and(|rb| !rb.is_enabled());
+
+            if disabled {
+                if let Some(rb) = rigidbody_set.bodies.get_mut(handle) {
+                    rb.set_enabled(true);
+                }
             }
         }
     }
